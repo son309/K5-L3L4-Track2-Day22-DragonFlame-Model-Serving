@@ -29,7 +29,7 @@ from _common import ROOT, SUBMISSION, save, stamp, table
 from servekit import svgplot
 from servekit.client import complete_sync
 from servekit.prompts import DATA, gate_correct, gate_prompt, load_jsonl
-from servekit.server import find, llama_server, version
+from servekit.server import find, llama_server, resource_flags, version
 
 GATE_KEYS = ("max_mean_kld", "min_same_top_pct", "max_vi_drop_pts")
 
@@ -47,7 +47,8 @@ def read_gate() -> dict:
 
 
 def bench(model: str, repeats: int) -> dict:
-    out = subprocess.run([find("llama-bench"), "-m", model, "-p", "512", "-n", "128", "-r", str(repeats), "-o", "json"],
+    cmd = [find("llama-bench"), "-m", model, "-p", "512", "-n", "128", "-r", str(repeats), "-o", "json"] + resource_flags()
+    out = subprocess.run(cmd,
                          capture_output=True, text=True, timeout=1800)
     if out.returncode != 0:
         raise SystemExit(f"llama-bench lỗi:\n{out.stderr[-1500:]}")
@@ -55,14 +56,15 @@ def bench(model: str, repeats: int) -> dict:
     pp = next(r for r in rows if r["n_prompt"] > 0)
     tg = next(r for r in rows if r["n_gen"] > 0)
     return {"pp512_tok_s": pp["avg_ts"], "pp512_std": pp["stddev_ts"], "tg128_tok_s": tg["avg_ts"], "tg128_std": tg["stddev_ts"],
-            "tg128_samples": tg["samples_ts"], "repeats": repeats, "model_type": tg.get("model_type"), "device": tg.get("gpu_info") or tg.get("cpu_info")}
+            "tg128_samples": tg["samples_ts"], "repeats": repeats, "model_type": tg.get("model_type"), "device": tg.get("gpu_info") or tg.get("cpu_info"),
+            "bench_argv": [Path(cmd[0]).name] + cmd[1:]}
 
 
 _NUM = r"([-\d.]+)"
 
 
 def kld(model: str, base: str, ctx: int, chunks: int, log: Path) -> dict:
-    cmd = [find("llama-perplexity"), "-m", model, "--kl-divergence-base", base, "--kl-divergence", "-c", str(ctx), "--chunks", str(chunks)]
+    cmd = [find("llama-perplexity"), "-m", model, "--kl-divergence-base", base, "--kl-divergence", "-c", str(ctx), "--chunks", str(chunks)] + resource_flags()
     out = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(out.stdout + out.stderr, encoding="utf-8")
@@ -71,7 +73,7 @@ def kld(model: str, base: str, ctx: int, chunks: int, log: Path) -> dict:
     res = {"mean_kld": grab(r"Mean\s+KLD:\s*" + _NUM), "kld_99": grab(r"99\.0%\s+KLD:\s*" + _NUM),
            "same_top_pct": grab(r"Same top p:\s*" + _NUM), "ppl_q": grab(r"Mean PPL\(Q\)\s*:\s*" + _NUM),
            "ppl_base": grab(r"Mean PPL\(base\)\s*:\s*" + _NUM), "ppl_ratio": grab(r"Mean PPL\(Q\)/PPL\(base\)\s*:\s*" + _NUM),
-           "ctx": ctx, "chunks": chunks, "log": str(log.relative_to(ROOT))}
+           "ctx": ctx, "chunks": chunks, "log": str(log.relative_to(ROOT)), "argv": [Path(cmd[0]).name] + cmd[1:]}
     if res["mean_kld"] is None:
         raise SystemExit(f"Không đọc được KLD. Xem {log} (base logits phải tính với cùng -c và cùng file văn bản).")
     return res
@@ -79,8 +81,14 @@ def kld(model: str, base: str, ctx: int, chunks: int, log: Path) -> dict:
 
 def make_base(base_model: str, ctx: int, chunks: int, out: Path) -> str:
     print(f"… tính base logits từ {Path(base_model).name} ({chunks} chunk × {ctx} token)")
-    subprocess.run([find("llama-perplexity"), "-m", base_model, "-f", str(DATA / "kld_text.txt"), "-c", str(ctx), "--chunks", str(chunks),
-                    "--kl-divergence-base", str(out)], capture_output=True, text=True, timeout=7200, check=True)
+    cmd = [find("llama-perplexity"), "-m", base_model, "-f", str(DATA / "kld_text.txt"), "-c", str(ctx), "--chunks", str(chunks),
+           "--kl-divergence-base", str(out)] + resource_flags()
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=7200)
+    log = ROOT / "results" / "logs" / "base-logits.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(result.stdout + result.stderr, encoding="utf-8")
+    if result.returncode:
+        raise SystemExit(f"Tạo base logits lỗi. Xem {log}:\n{result.stderr[-1500:]}")
     return str(out)
 
 
@@ -92,6 +100,8 @@ def vi_score(model: str, port: int) -> dict:
             r = complete_sync(url, {"prompt": gate_prompt(t), "n_predict": 32, "temperature": 0, "seed": 0})
             rows.append({"id": t["id"], "kind": t["kind"], "ok": bool(r.ok and gate_correct(t, r.text)), "answer": t["answer"],
                          "output": r.text.strip()[:80], "error": r.error})
+            if len(rows) % 10 == 0:
+                print(f"  tiếng Việt {len(rows)}/{len(tasks)}", flush=True)
     n_ok = sum(x["ok"] for x in rows)
     return {"n": len(rows), "correct": n_ok, "score_pct": 100 * n_ok / len(rows), "items": rows}
 

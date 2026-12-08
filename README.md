@@ -28,6 +28,21 @@ python steps/1_kv.py                         # không cần model: thấy bảng
 | 8 GB | `--tier 8gb` · Qwen3-1.7B Q4_K_M + Q8_0 (2,9 GB) | ghi rõ trong REPORT |
 | thử nhanh | `--tier smoke` · Qwen3-0.6B BF16 (1,2 GB), tự `llama-quantize` ra Q8_0 và Q4_K_M | GV dùng tier này để dựng số mẫu |
 
+### Chạy đầy đủ trên Windows với model nhỏ nhất
+
+Checkout này bổ sung `tools/setup_windows.ps1`: tải bản CPU Windows x64 **b12977**, kiểm SHA256, giải nén vào `.local/` và thiết lập biến môi trường chỉ cho phiên PowerShell hiện tại. Không cần cài toàn hệ thống. Server, benchmark và perplexity giới hạn **4 luồng CPU**; các phép đo model chạy tuần tự.
+
+```powershell
+. ./tools/setup_windows.ps1
+python tools/get_models.py --tier smoke
+# Đọc submission/PLAN.md và chốt submission/gate.json trước khi đo.
+./tools/run_lab.ps1
+```
+
+`run_lab.ps1` đo Q4_K_M, Q8_0 và BF16 của **cùng Qwen3-0.6B**, tạo base logits BF16 với 8 chunk × 512 token, chạy 20 lượt mỗi biến thể prompt và sweep 1/2/4 slot bằng bản nhỏ nhất qua gate. Cuối cùng, `tools/write_report.py` tổng hợp báo cáo trực tiếp từ bốn JSON của máy hiện tại, rồi gọi `verify.py`. Model, binary và log lớn được giữ cục bộ, không đưa vào Git. Số nhỏ hơn 8B và mọi giới hạn phải ghi trong REPORT.
+
+Ngoài knee TTFT của starter, sweep ghi thêm `joint_knee_rate` yêu cầu cả TTFT p95 ≤ 2 s và p95 của ITL trung bình mỗi request ≤ 100 ms. Nếu chưa có mức tải đáp ứng cả hai SLO thì báo rõ, không nới ngưỡng sau khi đo.
+
 Base logits cho KLD (task 3) do GV phát: Qwen3-8B BF16 cần ~16 GB, laptop không tính nổi. File ~620 MB cho 8 chunk × 512 token;
 dung lượng do vocab quyết định (151.936 token của Qwen3), không do cỡ model: GV đo 77,5 MB mỗi chunk.
 

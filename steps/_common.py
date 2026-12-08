@@ -37,6 +37,21 @@ def machine() -> dict:
                 info["gpu"] = gpu.stdout.strip().splitlines()[0]
         else:
             info["chip"] = platform.processor()
+            if platform.system() == "Windows":
+                import ctypes
+                import winreg
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                    info["chip"] = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+                class MemoryStatus(ctypes.Structure):
+                    _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                        (name, ctypes.c_ulonglong) for name in ("total", "available", "page", "available_page", "virtual", "available_virtual", "extended")]
+                memory = MemoryStatus()
+                memory.length = ctypes.sizeof(memory)
+                if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+                    info["ram_gb"] = round(memory.total / 2**30, 2)
+                    info["available_ram_gb"] = round(memory.available / 2**30, 2)
+        info["logical_cpus"] = os.cpu_count()
+        info["llama_threads"] = os.environ.get("LLAMA_THREADS")
     except Exception:  # noqa: BLE001 - metadata is best effort
         pass
     return info

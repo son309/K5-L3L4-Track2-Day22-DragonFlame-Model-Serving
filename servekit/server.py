@@ -14,8 +14,10 @@ from pathlib import Path
 def find(binary: str) -> str:
     """Find a llama.cpp binary: $LLAMA_BIN_DIR first, then PATH."""
     d = os.environ.get("LLAMA_BIN_DIR")
-    if d and (Path(d) / binary).exists():
-        return str(Path(d) / binary)
+    if d:
+        for name in (binary, binary + ".exe") if os.name == "nt" else (binary,):
+            if (Path(d) / name).is_file():
+                return str(Path(d) / name)
     p = shutil.which(binary)
     if not p:
         raise SystemExit(
@@ -23,6 +25,16 @@ def find(binary: str) -> str:
             f"trên github.com/ggml-org/llama.cpp/releases) rồi đặt LLAMA_BIN_DIR=<thư mục chứa {binary}>."
         )
     return p
+
+
+def resource_flags() -> list[str]:
+    """Optional, recorded CPU limit for laptops; identical for every measurement."""
+    threads = os.environ.get("LLAMA_THREADS")
+    if threads is None:
+        return []
+    if not threads.isdigit() or int(threads) < 1:
+        raise ValueError("LLAMA_THREADS must be a positive integer")
+    return ["-t", threads]
 
 
 def version() -> str:
@@ -49,7 +61,9 @@ def llama_server(model: str, port: int = 8792, ctx: int = 4096, parallel: int = 
     if healthy(url):
         raise SystemExit(f"Port {port} đang có server khác chạy. Tắt nó hoặc dùng --port khác.")
     argv = [find("llama-server"), "-m", model, "-c", str(ctx), "-np", str(parallel), "--port", str(port),
-            "--host", "127.0.0.1", "--no-webui"] + (["-v"] if verbose else []) + list(extra or [])
+            "--host", "127.0.0.1", "--no-webui"] + resource_flags() + (["-v"] if verbose else []) + list(extra or [])
+    if resource_flags():
+        argv += ["-tb", os.environ["LLAMA_THREADS"]]
     log = Path(log)
     log.parent.mkdir(parents=True, exist_ok=True)
     fh = open(log, "w", encoding="utf-8")
@@ -66,9 +80,17 @@ def llama_server(model: str, port: int = 8792, ctx: int = 4096, parallel: int = 
             time.sleep(0.4)
         yield url, argv
     finally:
-        proc.send_signal(signal.SIGINT)
         try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        fh.close()
+            if proc.poll() is None:
+                # SIGINT via Popen.send_signal is unsupported for Windows children.
+                if os.name == "nt":
+                    proc.terminate()
+                else:
+                    proc.send_signal(signal.SIGINT)
+                try:
+                    proc.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=20)
+        finally:
+            fh.close()

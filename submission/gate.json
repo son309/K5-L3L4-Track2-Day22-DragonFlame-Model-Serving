@@ -1,6 +1,6 @@
 {
- "max_mean_kld": null,
- "min_same_top_pct": null,
- "max_vi_drop_pts": null,
- "why": ""
+ "max_mean_kld": 0.10,
+ "min_same_top_pct": 90,
+ "max_vi_drop_pts": 5,
+ "why": "Giới hạn sai khác phân phối ở mean KLD 0.10, giữ ít nhất 90% token top-1 và không mất quá 5 điểm phần trăm trên 30 task tiếng Việt so với BF16; không đổi ngưỡng sau khi đo."
 }

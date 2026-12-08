@@ -1,0 +1,20 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 360' width='760' height='360' font-family='ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif' font-size='13'>
+<rect width='760' height='360' rx='12' fill='#ffffff' stroke='#d8dee4'/>
+<text x='70' y='28' font-size='15' font-weight='700' fill='#1f2328'>KV cache từ 5 config Qwen3, context 4096</text>
+<line x1='70' x2='590' y1='314.0' y2='314.0' stroke='#d8dee4'/><text x='62' y='318.0' text-anchor='end' fill='#57606a'>0</text>
+<line x1='70' x2='590' y1='239.2' y2='239.2' stroke='#d8dee4'/><text x='62' y='243.2' text-anchor='end' fill='#57606a'>200</text>
+<line x1='70' x2='590' y1='164.4' y2='164.4' stroke='#d8dee4'/><text x='62' y='168.4' text-anchor='end' fill='#57606a'>400</text>
+<line x1='70' x2='590' y1='89.7' y2='89.7' stroke='#d8dee4'/><text x='62' y='93.7' text-anchor='end' fill='#57606a'>600</text>
+<text transform='translate(18 180.0) rotate(-90)' text-anchor='middle' fill='#57606a'>MiB</text>
+<text x='122.0' y='334' text-anchor='middle' fill='#1f2328'>0.6B</text>
+<rect x='84.6' y='146.5' width='71.9' height='167.5' rx='3' fill='#2563eb'/><text x='120.5' y='141.5' text-anchor='middle' fill='#1f2328' font-size='12'>448</text>
+<text x='226.0' y='334' text-anchor='middle' fill='#1f2328'>1.7B</text>
+<rect x='188.6' y='146.5' width='71.9' height='167.5' rx='3' fill='#2563eb'/><text x='224.5' y='141.5' text-anchor='middle' fill='#1f2328' font-size='12'>448</text>
+<text x='330.0' y='334' text-anchor='middle' fill='#1f2328'>14B</text>
+<rect x='292.6' y='74.7' width='71.9' height='239.3' rx='3' fill='#2563eb'/><text x='328.5' y='69.7' text-anchor='middle' fill='#1f2328' font-size='12'>640</text>
+<text x='434.0' y='334' text-anchor='middle' fill='#1f2328'>4B</text>
+<rect x='396.6' y='98.6' width='71.9' height='215.4' rx='3' fill='#2563eb'/><text x='432.5' y='93.6' text-anchor='middle' fill='#1f2328' font-size='12'>576</text>
+<text x='538.0' y='334' text-anchor='middle' fill='#1f2328'>8B</text>
+<rect x='500.6' y='98.6' width='71.9' height='215.4' rx='3' fill='#2563eb'/><text x='536.5' y='93.6' text-anchor='middle' fill='#1f2328' font-size='12'>576</text>
+<rect x='606' y='49' width='14' height='14' rx='3' fill='#2563eb'/><text x='628' y='60' fill='#1f2328'>KV f16 @4096</text>
+</svg>

@@ -44,6 +44,8 @@ def run_variant(model: str, layout: str, reuse: int, turns: int, port: int, n_pr
                 raise SystemExit(f"{layout}/reuse {reuse}, lượt {t}: {r.error}")
             if t >= 0:
                 rows.append({"turn": t, **r.row()})
+                if (t + 1) % 5 == 0:
+                    print(f"  {layout}/reuse {reuse}: {t + 1}/{turns}, TTFT {r.ttft:.3f}s, cache_n {r.timings.get('cache_n')}", flush=True)
             if t == 0:  # time check after the first counted turn: warn instead of silently overrunning the 25′ box
                 left = r.e2e * (turns - 1) / 60
                 if left > 12:

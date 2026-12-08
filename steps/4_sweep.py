@@ -55,6 +55,8 @@ def main():
     ap.add_argument("--model")
     ap.add_argument("--np", nargs="+", type=int, default=[1, 2, 4], help="thêm 8 nếu còn giờ (Qwen3-8B: +8–10 phút)")
     ap.add_argument("--rates", nargs="*", type=float, help="req/s; bỏ trống = tự chọn theo thời gian phục vụ đo được")
+    ap.add_argument("--rate-factors", nargs="+", type=float, default=[0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0],
+                    help="hệ số nhân tốc độ 1 request khi tự chọn rate; dùng chung mọi np")
     ap.add_argument("--n", type=int, default=20, help="số request mỗi mức rate (không tính warm-up)")
     ap.add_argument("--n-predict", type=int, default=32)
     ap.add_argument("--prefix", choices=["shared", "unique"], default="shared")
@@ -63,6 +65,7 @@ def main():
     ap.add_argument("--burstiness", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=22)
     ap.add_argument("--stop-factor", type=float, default=2.5, help="bỏ các rate cao hơn khi p95 TTFT > factor × SLO")
+    ap.add_argument("--min-points", type=int, default=4, help="đo ít nhất 4 mức tải trước khi dừng sớm, theo verify.py")
     ap.add_argument("--timeout", type=float, default=30.0, help="request lâu hơn thế bị tính là lỗi (đã vỡ SLO)")
     ap.add_argument("--port", type=int, default=8792)
     a = ap.parse_args()
@@ -84,7 +87,7 @@ def main():
                   f"cache_n {alone.timings.get('cache_n')}")
             if not rates:  # one slot alone serves ~1/e2e req/s
                 mu = 1 / alone.e2e
-                rates = sorted({round(mu * f, 3) for f in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0)})
+                rates = sorted({max(0.001, round(mu * f, 3)) for f in a.rate_factors})
                 print(f"rate tự chọn: {rates}")
             pts = []
             for rate in rates:
@@ -96,11 +99,13 @@ def main():
                 print(f"  -np {np_}  rate {rate:6.3f}/s  p95 TTFT {s['ttft_p95_s'] or math.nan:7.2f}s  ITL p50 "
                       f"{(s['itl_p50_s'] or math.nan) * 1000:5.0f}ms  xong {s['achieved_rps']:.2f}/s  goodput {s['goodput_rps'] or 0:.3f}/s"
                       f"{'' if s['stable'] else '  ⚠ hàng chờ đang dài ra'}{'  lỗi ' + str(s['n_err']) if s['n_err'] else ''}")
-                if (s["ttft_p95_s"] and s["ttft_p95_s"] > a.stop_factor * a.slo_ttft) or (s["stable"] is False and len(pts) >= 2
-                                                                                         and pts[-2].get("stable") is False):
+                if len(pts) >= a.min_points and ((s["ttft_p95_s"] and s["ttft_p95_s"] > a.stop_factor * a.slo_ttft) or
+                                               (s["stable"] is False and len(pts) >= 2 and pts[-2].get("stable") is False)):
                     break  # two unstable levels in a row: the rest of the ladder only costs time
         k = knee(pts, a.slo_ttft)
-        curves.append({"np": np_, "ctx": per_slot * np_, "argv": [argv[0].split("/")[-1]] + argv[1:], "points": pts, "knee_rate": k})
+        curves.append({"np": np_, "ctx": per_slot * np_, "argv": [argv[0].split("/")[-1]] + argv[1:], "points": pts, "knee_rate": k,
+                       "joint_knee_rate": knee(pts, a.slo_ttft, slo_itl=a.slo_itl),
+                       "warmup": [w.row() for w in warm], "alone": alone.row()})
 
     print(table([[c["np"], c["knee_rate"], max((p["goodput_rps"] or 0) for p in c["points"]),
                   next((f"{p['itl_p50_s'] * 1000:.0f}" for p in c["points"] if p["itl_p50_s"]), None)] for c in curves],
@@ -113,7 +118,7 @@ def main():
     svgplot.lines(ROOT / "results" / "sweep.svg",
                   [{"name": f"-np {c['np']}", "pts": [(p["rate"], p["ttft_p95_s"]) for p in c["points"]]} for c in curves],
                   title=f"p95 TTFT theo tốc độ đến (open-loop, {a.prefix} prefix)", xlabel="request/giây", ylabel="p95 TTFT (s)",
-                  hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks, ymax=max(a.slo_ttft * a.stop_factor, a.slo_ttft * 1.5))
+                  hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks)
     save("sweep.json", stamp(f"llama.cpp {version()}", model=model.split("/")[-1], slo={"ttft_p95_s": a.slo_ttft, "itl_s": a.slo_itl},
                              load={"kind": "open-loop poisson", "burstiness": a.burstiness, "n_per_rate": a.n, "n_predict": a.n_predict,
                                    "ignore_eos": True, "prefix": a.prefix, "seed": a.seed}, rates=rates, curves=curves))
